@@ -1,4 +1,4 @@
-import { Zap, DollarSign, ArrowUpRight, ArrowDownRight, History } from 'lucide-react';
+import { Zap, DollarSign, ArrowUpRight, History } from 'lucide-react';
 import type { SearchState, PastSearch } from '@/lib/useRecruiterSearch';
 
 interface Props {

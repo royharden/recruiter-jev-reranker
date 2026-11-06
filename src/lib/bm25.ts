@@ -19,7 +19,7 @@ export function tokenize(text: string): string[] {
     .toLowerCase()
     .replace(/[^a-z0-9+#.\s-]/g, ' ')
     .split(/\s+/)
-    .map((t) => t.replace(/^[.\-]+|[.\-]+$/g, ''))
+    .map((t) => t.replace(/^[.-]+|[.-]+$/g, ''))
     .filter((t) => t.length > 1 && !STOP_WORDS.has(t));
 }
 

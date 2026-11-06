@@ -1,6 +1,6 @@
 import { findSkillsInText } from './skills';
 import type { JevAnswer, RetrievalHit, RoleSpec, Weights, RankSettings, RankedCandidate } from './types';
-import { totalYears, DEFAULT_SETTINGS } from './ranking';
+import { totalYears } from './ranking';
 
 // Labeled fallback when Jev is unreachable. Never shown as a Jev result.
 export function heuristicRank(
@@ -9,6 +9,7 @@ export function heuristicRank(
   weights: Weights,
   settings: RankSettings,
 ): RankedCandidate[] {
+  void settings;
   const wSum = weights.skills + weights.seniority + weights.location + weights.domain + weights.retrieval_prior;
   const maxScore = Math.max(...hits.map((h) => h.retrieval_score), 1e-9);
 

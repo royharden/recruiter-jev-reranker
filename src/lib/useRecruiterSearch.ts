@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invokeFunction, supabase, DailyLimitError, isSupabaseConfigured } from './supabase';
+import { invokeFunction, supabase, DailyLimitError } from './supabase';
 import { parseQueryMock, PRESET_SPECS } from './mockParse';
 import { rankCandidates, DEFAULT_WEIGHTS, DEFAULT_SETTINGS } from './ranking';
 import { heuristicRank } from './heuristic';
