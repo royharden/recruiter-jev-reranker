@@ -1,0 +1,46 @@
+# One on-demand S0 store for searches/search_results. Bind addresses stay on loopback.
+# Ports come from the agent-ports claim RECRJEV/s0. Do not start S1-S5.
+name: recrjev-s0
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: recrjev-s0-db
+    labels:
+      agentports.project: recrjev
+      agentports.instance: s0
+      agentports.owner: "0230"
+    environment:
+      POSTGRES_PASSWORD: local-proof-not-a-secret
+      POSTGRES_DB: recruiter
+    ports:
+      - "127.0.0.1:${RECRUITER_DB_PORT}:5432"
+    volumes:
+      - recruiter_s0:/var/lib/postgresql/data
+      - ./roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+      - ./migrate.sh:/docker-entrypoint-initdb.d/01-migrate.sh:ro
+      - ../../supabase/migrations:/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d recruiter"]
+      interval: 2s
+      timeout: 5s
+      retries: 40
+  api:
+    image: postgrest/postgrest:v12.2.3
+    container_name: recrjev-s0-api
+    labels:
+      agentports.project: recrjev
+      agentports.instance: s0
+      agentports.owner: "0230"
+    environment:
+      PGRST_DB_URI: postgres://authenticator:local-proof-not-a-secret@db:5432/recruiter
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: local-proof-jwt-secret-32chars-min
+      PGRST_DB_CHANNEL_ENABLED: "false"
+    ports:
+      - "127.0.0.1:${RECRUITER_API_PORT}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  recruiter_s0:

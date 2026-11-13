@@ -2,6 +2,9 @@ import { findSkillsInText } from './skills';
 import type { JevAnswer, RetrievalHit, RoleSpec, Weights, RankSettings, RankedCandidate } from './types';
 import { totalYears, DEFAULT_SETTINGS } from './ranking';
 
+/** Visible card label for heuristicRank results. Distinct from any Jev model name. */
+export const HEURISTIC_NOT_JEV_LABEL = 'Heuristic (not Jev)';
+
 // Labeled fallback when Jev is unreachable. Never shown as a Jev result.
 export function heuristicRank(
   hits: RetrievalHit[],
