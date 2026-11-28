@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Search as SearchIcon, Zap, Sparkles, Briefcase, ChevronDown, X, RefreshCw, Loader2, Database } from 'lucide-react';
+import { Search as SearchIcon, Sparkles, Briefcase, ChevronDown, X, RefreshCw, Loader2, Database } from 'lucide-react';
 import { ToastProvider, useToast } from '@/components/Toasts';
 import { WeightsPanel } from '@/components/WeightsPanel';
 import { ResultsList } from '@/components/ResultsList';
@@ -8,7 +8,7 @@ import { StatsPanel } from '@/components/StatsPanel';
 import { CandidateDrawer } from '@/components/CandidateDrawer';
 import { PipelineStrip } from '@/components/PipelineStrip';
 import { useRecruiterSearch } from '@/lib/useRecruiterSearch';
-import { PRESET_QUERIES, PRESET_SPECS } from '@/lib/mockParse';
+import { PRESET_QUERIES } from '@/lib/mockParse';
 import { DEFAULT_SETTINGS } from '@/lib/ranking';
 import { DailyLimitError, isSupabaseConfigured } from '@/lib/supabase';
 import type { Retriever, LlmMode, RoleSpec, Weights, RankSettings, RankedCandidate } from '@/lib/types';

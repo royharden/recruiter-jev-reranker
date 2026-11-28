@@ -119,6 +119,7 @@ export function computeFlags(
   candidate: Candidate,
   settings: RankSettings,
 ): RankFlags {
+  void settings;
   const gate_skills: string[] = [];
   spec.must_have.forEach((skill, i) => {
     const a = answers[`must_${i}`];

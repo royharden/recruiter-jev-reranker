@@ -57,6 +57,7 @@ async function embed(supabase: SupabaseClient, text: string): Promise<number[] |
 }
 
 function rrf(lists: { candidate_id: string }[][], k: number): Map<string, number> {
+  void k;
   const scores = new Map<string, number>();
   for (const list of lists) {
     list.forEach((item, i) => {

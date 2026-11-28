@@ -1,6 +1,6 @@
 import { findSkillsInText } from './skills';
 import type { JevAnswer, RetrievalHit, RoleSpec, Weights, RankSettings, RankedCandidate } from './types';
-import { totalYears, DEFAULT_SETTINGS } from './ranking';
+import { totalYears } from './ranking';
 
 /** Visible card label for heuristicRank results. Distinct from any Jev model name. */
 export const HEURISTIC_NOT_JEV_LABEL = 'Heuristic (not Jev)';
@@ -12,6 +12,7 @@ export function heuristicRank(
   weights: Weights,
   settings: RankSettings,
 ): RankedCandidate[] {
+  void settings;
   const wSum = weights.skills + weights.seniority + weights.location + weights.domain + weights.retrieval_prior;
   const maxScore = Math.max(...hits.map((h) => h.retrieval_score), 1e-9);
 
