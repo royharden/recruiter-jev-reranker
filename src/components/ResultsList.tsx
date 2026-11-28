@@ -4,6 +4,7 @@ import {
   ChevronDown, TrendingUp, TrendingDown, Minus, AlertTriangle, Clock, ShieldAlert,
   Sparkles, HelpCircle, MapPin, X, ChevronRight,
 } from 'lucide-react';
+import { HEURISTIC_NOT_JEV_LABEL } from '@/lib/heuristic';
 import type { RankedCandidate, RoleSpec } from '@/lib/types';
 
 interface Props {
@@ -157,7 +158,7 @@ function Card({ item, spec, onOpenDrawer, fetchExplanation }: { item: RankedCand
               {item.flags.flagged && (
                 <Chip tone="red"><ShieldAlert className="w-3 h-3" />Flagged: instructions to AI</Chip>
               )}
-              {item.heuristic && <Chip tone="amber">Heuristic (not Jev)</Chip>}
+              {item.heuristic && <Chip tone="amber">{HEURISTIC_NOT_JEV_LABEL}</Chip>}
             </div>
           </div>
 

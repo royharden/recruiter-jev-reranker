@@ -3,6 +3,7 @@ import { invokeFunction, supabase, DailyLimitError, isSupabaseConfigured } from 
 import { parseQueryMock, PRESET_SPECS } from './mockParse';
 import { rankCandidates, DEFAULT_WEIGHTS, DEFAULT_SETTINGS } from './ranking';
 import { heuristicRank } from './heuristic';
+import { persistSearchRecord } from './persistSearch';
 import type {
   JevAnswer, LlmMode, RankedCandidate, RetrievalHit, RoleSpec, Retriever, Weights, RankSettings,
 } from './types';
@@ -116,46 +117,10 @@ export function useRecruiterSearch(
   const persistSearch = useCallback(
     async (spec: RoleSpec, hits: RetrievalHit[], jevResults: (JevCandidateResult & { candidate_id: string })[], ranked: RankedCandidate[], queryText: string, presetKey: string | null, cost: number) => {
       if (!supabase) return null;
-      const { data: searchData, error } = await supabase
-        .from('searches')
-        .insert({
-          query_text: queryText,
-          preset: presetKey,
-          role_spec: spec,
-          retriever,
-          k,
-          llm_mode: llmMode,
-          weights,
-          settings: settings as unknown as Record<string, unknown>,
-          jev_cost_usd: cost,
-        })
-        .select('id')
-        .maybeSingle();
-      if (error || !searchData) return null;
-      const searchId = (searchData as { id: string }).id;
-      const byId = new Map(ranked.map((r) => [r.candidate.id, r]));
-      const rows = hits.map((h) => {
-        const jev = jevResults.find((j) => j.candidate_id === h.candidate_id);
-        const r = byId.get(h.candidate_id);
-        return {
-          search_id: searchId,
-          candidate_id: h.candidate_id,
-          retrieval_rank: h.retrieval_rank,
-          retrieval_score: h.retrieval_score,
-          jev_request: jev?.jev_request ?? null,
-          jev_response: jev ? { answers: jev.answers } : null,
-          model: r?.model ?? null,
-          latency_ms: r?.latency_ms ?? null,
-          input_tokens: r?.usage?.input_tokens ?? null,
-          cost_usd: r?.cost_usd ?? null,
-          subscores: r?.subscores ?? null,
-          composite: r?.composite ?? null,
-          final_rank: r?.final_rank ?? null,
-          flags: r?.flags ?? null,
-        };
+      return persistSearchRecord(supabase, {
+        spec, hits, jevResults, ranked, queryText, presetKey, cost,
+        retriever, k, llmMode, weights, settings,
       });
-      if (rows.length) await supabase.from('search_results').insert(rows);
-      return searchId;
     },
     [retriever, k, llmMode, weights, settings],
   );
