@@ -222,7 +222,7 @@ function Card({ item, spec, onOpenDrawer, fetchExplanation }: { item: RankedCand
               {why && <WhyPanel why={why.why} strengths={why.strengths} gaps={why.gaps} loading={whyLoading} onClose={() => setWhy(null)} />}
               <details className="group">
                 <summary className="cursor-pointer text-slate-400 hover:text-slate-600 font-medium select-none flex items-center gap-1">
-                  <HelpCircle className="w-3.5 h-3.5" /> Raw Jev JSON
+                  <HelpCircle className="w-3.5 h-3.5" /> Scoring details
                 </summary>
                 <pre className="mt-1.5 p-2 rounded-lg bg-slate-900 text-slate-100 text-[10px] leading-relaxed overflow-x-auto max-h-56">
                   {JSON.stringify(item.answers, null, 2)}
@@ -242,7 +242,7 @@ export function ResultsList({ ranked, spec, onOpenDrawer, fetchExplanation }: Pr
       <AnimatePresence initial={false}>
         {ranked.map((item) => (
           <motion.div key={item.candidate.id} layout>
-            <Card item={item} spec={spec} onOpenDrawer={onOpenDrawer} fetchExplanation={fetchExplanation} />
+            <Card key={JSON.stringify([item.composite,spec.must_have])} item={item} spec={spec} onOpenDrawer={onOpenDrawer} fetchExplanation={fetchExplanation} />
           </motion.div>
         ))}
       </AnimatePresence>

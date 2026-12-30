@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Search as SearchIcon, Sparkles, Briefcase, ChevronDown, X, RefreshCw, Loader2, Database } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { Search as SearchIcon, Sparkles, Briefcase, X, RefreshCw, Loader2 } from 'lucide-react';
 import { ToastProvider, useToast } from '@/components/Toasts';
 import { WeightsPanel } from '@/components/WeightsPanel';
 import { ResultsList } from '@/components/ResultsList';
@@ -10,14 +10,10 @@ import { PipelineStrip } from '@/components/PipelineStrip';
 import { useRecruiterSearch } from '@/lib/useRecruiterSearch';
 import { PRESET_QUERIES } from '@/lib/mockParse';
 import { DEFAULT_SETTINGS } from '@/lib/ranking';
-import { DailyLimitError, isSupabaseConfigured } from '@/lib/supabase';
 import type { Retriever, LlmMode, RoleSpec, Weights, RankSettings, RankedCandidate } from '@/lib/types';
-import type { Job } from '@/lib/jobs';
 
 const RETRIEVERS: { key: Retriever; label: string }[] = [
   { key: 'bm25', label: 'BM25' },
-  { key: 'embeddings', label: 'Embeddings' },
-  { key: 'hybrid', label: 'Hybrid' },
 ];
 
 function ChipEditor({ label, items, onRemove, tone }: {
@@ -89,28 +85,19 @@ function AppInner() {
   const { toasts, push } = useToast();
   const [query, setQuery] = useState(PRESET_QUERIES[0].query);
   const [retriever, setRetriever] = useState<Retriever>('bm25');
-  const [llmMode, setLlmMode] = useState<LlmMode>('live');
-  const [k, setK] = useState(20);
+  const [llmMode, setLlmMode] = useState<LlmMode>('mock');
+  const [k, setK] = useState(3);
   const [weights, setWeights] = useState<Weights>({ skills: 0.4, seniority: 0.25, location: 0.2, domain: 0.15, retrieval_prior: 0 });
   const [settings, setSettings] = useState<RankSettings>(DEFAULT_SETTINGS);
   const [drawer, setDrawer] = useState<RankedCandidate | null>(null);
   const [editedSpec, setEditedSpec] = useState<RoleSpec | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [llmCost, setLlmCost] = useState({ inputPerM: 2.5, outputPerM: 10, inputMult: 1.5, outputTokens: 200 });
-  const [buildEmbedsBusy, setBuildEmbedsBusy] = useState(false);
 
   const { state, running, pastSearches, runSearch, loadPastSearch, fetchExplanation } = useRecruiterSearch(
     retriever, llmMode, k, weights, settings, push,
   );
 
-  useMemo(() => {
-    import('@/lib/supabase').then(async ({ supabase }) => {
-      if (!supabase) return;
-      const { data } = await supabase.from('jobs').select('*').order('created_at');
-      if (data) setJobs(data as Job[]);
-    }).catch(() => {});
-  }, []);
 
   const doSearch = useCallback((text?: string, preset?: string) => {
     const q = text ?? query;
@@ -118,42 +105,9 @@ function AppInner() {
     runSearch(q, preset ?? null);
   }, [query, runSearch]);
 
-  const buildEmbeddings = useCallback(async () => {
-    setBuildEmbedsBusy(true);
-    try {
-      const { invokeFunction, supabase } = await import('@/lib/supabase');
-      if (!supabase) {
-        push('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to use this feature.', 'error');
-        return;
-      }
-      // Admin-only action: the token is typed in at click time and never stored or bundled.
-      const adminToken = window.prompt('Admin token (the ADMIN_TOKEN Edge Function secret):');
-      if (!adminToken) return;
-      const res = await invokeFunction<{ embedded: number; skipped: number; message?: string }>(
-        'embed-candidates', {}, { 'x-admin-token': adminToken },
-      );
-      push(res.message ?? `Embedded ${res.embedded} candidate(s)${res.skipped ? `, skipped ${res.skipped} existing` : ''}.`, 'success');
-    } catch (e) {
-      if (e instanceof DailyLimitError) {
-        push('Daily demo limit reached for embed-candidates. Try again tomorrow.', 'info');
-      } else {
-        push(`Build embeddings failed: ${e instanceof Error ? e.message : 'error'}`, 'error');
-      }
-    } finally {
-      setBuildEmbedsBusy(false);
-    }
-  }, [push]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      {!isSupabaseConfigured && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-3 text-center">
-          <p className="text-sm text-amber-800">
-            Supabase is not configured. Set <code className="font-mono text-xs bg-amber-100 px-1 py-0.5 rounded">VITE_SUPABASE_URL</code> and{' '}
-            <code className="font-mono text-xs bg-amber-100 px-1 py-0.5 rounded">VITE_SUPABASE_ANON_KEY</code> in your environment to enable live search. The app runs in Replay mode until then.
-          </p>
-        </div>
-      )}
       {/* Hero */}
       <header className="border-b border-slate-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -164,11 +118,11 @@ function AppInner() {
                 <span className="text-xs font-semibold uppercase tracking-widest text-indigo-600">Recruiter Search</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 leading-tight">
-                Retrieval finds, Jev judges, you set the weights.
+                Explore fictional profiles
               </h1>
               <p className="text-sm text-slate-500 mt-1.5 max-w-2xl leading-relaxed">
-                A fast retriever pulls a shortlist; Jev scores each candidate with explainable sub-scores;
-                plain code combines the scores — so moving a slider re-sorts the list instantly, with no new model calls.
+                Offline BM25 retrieval and heuristic scoring. Adjust the weights to explore the shortlist.
+
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -181,7 +135,7 @@ function AppInner() {
                 ))}
               </div>
               <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-medium">
-                {(['live', 'mock'] as LlmMode[]).map((m) => (
+                {(['mock'] as LlmMode[]).map((m) => (
                   <button key={m} onClick={() => setLlmMode(m)}
                     className={`px-3 py-1.5 capitalize transition-colors ${llmMode === m ? 'bg-slate-800 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
                     {m} LLM
@@ -228,21 +182,9 @@ function AppInner() {
                   {p.label}
                 </button>
               ))}
-              <div className="relative">
-                <select
-                  onChange={(e) => { const j = jobs.find((x) => x.id === e.target.value); if (j) { const q = `${j.title} at ${j.company}. ${j.description} Location: ${j.location}`; setQuery(q); doSearch(q); } }}
-                  defaultValue=""
-                  disabled={running || jobs.length === 0}
-                  className="appearance-none pl-3 pr-7 py-1.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium focus:outline-none cursor-pointer"
-                >
-                  <option value="" disabled>Use a job posting…</option>
-                  {jobs.map((j) => <option key={j.id} value={j.id}>{j.title} · {j.company}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              </div>
               <div className="flex items-center gap-2 ml-auto">
                 <label className="text-xs text-slate-500">Shortlist k</label>
-                <input type="range" min={10} max={30} step={5} value={k} onChange={(e) => setK(Number(e.target.value))} className="w-24 accent-indigo-600" />
+                <input type="range" min={1} max={3} step={1} value={k} onChange={(e) => setK(Number(e.target.value))} className="w-24 accent-indigo-600" />
                 <span className="text-xs font-semibold tabular-nums text-slate-700 w-5">{k}</span>
               </div>
             </div>
@@ -253,7 +195,7 @@ function AppInner() {
             <SpecChips
               spec={editedSpec ?? state.spec}
               onChange={setEditedSpec}
-              onRerank={() => { if (editedSpec) { const q = query; runSearch(q, null); setEditedSpec(null); } }}
+              onRerank={() => { if (editedSpec) { const q = query; runSearch(q, null, editedSpec); setEditedSpec(null); } }}
               busy={running}
             />
           )}
@@ -263,6 +205,7 @@ function AppInner() {
             <ResultsList ranked={state.ranked} spec={state.spec} onOpenDrawer={setDrawer} fetchExplanation={fetchExplanation} />
           )}
 
+          {state && !state.ranked.length && !running && <p>No fictional profiles matched. Try a preset.</p>}
           {!state && !running && (
             <div className="text-center py-16 text-slate-400">
               <Briefcase className="w-8 h-8 mx-auto mb-3 opacity-40" />
@@ -277,14 +220,6 @@ function AppInner() {
           <WeightsPanel weights={weights} settings={settings} onWeights={setWeights} onSettings={setSettings} disabled={false} />
           <SlopeChart ranked={state?.ranked ?? []} onHover={setHoveredId} hoveredId={hoveredId} />
           <StatsPanel state={state} pastSearches={pastSearches} onLoadPast={loadPastSearch} llmCost={llmCost} onLlmCostChange={setLlmCost} />
-          <button
-            onClick={buildEmbeddings}
-            disabled={buildEmbedsBusy}
-            className="w-full inline-flex items-center justify-center gap-2 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50 transition-colors"
-          >
-            {buildEmbedsBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
-            Build embeddings
-          </button>
         </div>
       </main>
 

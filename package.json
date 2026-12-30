@@ -9,8 +9,9 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "test": "tsx --test tests/journey.test.ts",
-    "test:persist": "tsx --test tests/persist-search.test.ts"
+    "test": "tsx --test tests/journey.test.ts tests/access.test.ts tests/review.test.ts",
+    "evaluate": "tsx tests/evaluate.ts",
+    "demo": "npm test && npm run evaluate && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",

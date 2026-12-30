@@ -1,3 +1,4 @@
+import { profile } from './review';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invokeFunction, supabase, DailyLimitError } from './supabase';
 import { parseQueryMock, PRESET_SPECS } from './mockParse';
@@ -7,7 +8,7 @@ import { persistSearchRecord } from './persistSearch';
 import type {
   JevAnswer, LlmMode, RankedCandidate, RetrievalHit, RoleSpec, Retriever, Weights, RankSettings,
 } from './types';
-import type { SearchResponse, JevCandidateResult } from './types';
+import type { JevCandidateResult } from './types';
 
 export interface StageTimings {
   parse_ms: number;
@@ -33,13 +34,6 @@ export interface SearchState {
   total_cost_usd: number;
   jev_calls: number;
   heuristic: boolean;
-}
-
-interface JevResponse {
-  results: (JevCandidateResult & { candidate_id: string })[];
-  errors: string[];
-  model: string;
-  total_latency_ms: number;
 }
 
 interface ExplainResponse {
@@ -71,17 +65,8 @@ export function useRecruiterSearch(
   const applyRanking = useCallback(() => {
     const spec = specRef.current;
     if (!spec) return;
-    const answersPerCandidate = rankedRef.current;
-    const inputs = answersPerCandidate.map((r) => ({
-      hit: { candidate_id: r.candidate.id, retrieval_rank: r.retrieval_rank, retrieval_score: r.retrieval_score, candidate: r.candidate },
-      answers: r.answers,
-      model: r.model,
-      usage: r.usage,
-      latency_ms: r.latency_ms,
-      cost_usd: r.cost_usd,
-      heuristic: r.heuristic,
-    }));
-    const ranked = rankCandidates(inputs, spec, weights, settings);
+    const ranked = heuristicRank(metaRef.current.hits,spec,weights,settings);
+    rankedRef.current = ranked;
     setState({
       searchId: metaRef.current.searchId,
       spec,
@@ -126,13 +111,14 @@ export function useRecruiterSearch(
   );
 
   const runSearch = useCallback(
-    async (queryText: string, presetKey: string | null = null) => {
+    async (queryText: string, presetKey: string | null = null, edited?: RoleSpec) => {
       setRunning(true);
       try {
         // Stage 1: parse
         const parseStart = performance.now();
         let spec: RoleSpec;
-        if (presetKey && PRESET_SPECS[presetKey]) {
+        if (edited) spec = edited;
+        else if (presetKey && PRESET_SPECS[presetKey]) {
           spec = PRESET_SPECS[presetKey];
         } else if (llmMode === 'mock' || !supabase) {
           spec = parseQueryMock(queryText);
@@ -155,92 +141,26 @@ export function useRecruiterSearch(
 
         // Stage 2: retrieve
         const searchStart = performance.now();
-        let hits: RetrievalHit[];
-        let retriever_used: Retriever = retriever;
-        let fallback_reason: string | null = null;
-        try {
-          if (!supabase) throw new Error('Supabase is not configured.');
-          const res = await invokeFunction<SearchResponse>('search', { query_spec: spec, query_text: queryText, retriever, k });
-          hits = res.hits;
-          retriever_used = res.retriever_used;
-          fallback_reason = res.fallback_reason;
-          if (res.fallback_reason) pushToast(res.fallback_reason, 'info');
-        } catch (e) {
-          if (e instanceof DailyLimitError) {
-            pushToast('Daily demo limit reached — switching to Replay mode.', 'info');
-          } else {
-            pushToast(`Retrieval failed: ${e instanceof Error ? e.message : 'error'}`, 'error');
-            setRunning(false);
-            return;
-          }
-          if (!supabase) {
-            pushToast('No candidates available for local fallback.', 'error');
-            setRunning(false);
-            return;
-          }
-          const { data: candRows } = await supabase.from('candidates').select('*');
-          if (!candRows || candRows.length === 0) {
-            pushToast('No candidates available for local fallback.', 'error');
-            setRunning(false);
-            return;
-          }
-          const { Bm25Index } = await import('./bm25');
-          const index = new Bm25Index(candRows as import('./types').Candidate[]);
-          const bm25Hits = index.search(`${queryText} ${spec.must_have.join(' ')}`, candRows.length);
-          hits = bm25Hits.slice(0, k).map((h, i) => ({
-            candidate_id: h.candidate_id,
-            retrieval_rank: i + 1,
-            retrieval_score: h.score,
-            candidate: (candRows as import('./types').Candidate[]).find((c) => c.id === h.candidate_id)!,
-          }));
-          fallback_reason = 'Daily limit reached — using client-side BM25.';
-        }
+
+        const retriever_used: Retriever = retriever;
+        const fallback_reason: string | null = null;
+        const { Bm25Index } = await import('./bm25');
+        const profiles = [
+          profile('Ari',['React','TypeScript','Node.js','PostgreSQL']),
+          profile('Sam',['Python','Kubernetes','Airflow']),
+          profile('Lee',['React Native','Swift','Kotlin']),
+        ];
+        const index = new Bm25Index(profiles);
+        const hits: RetrievalHit[] = index.search(queryText+' '+spec.must_have.join(' '),k).map((h,i)=>({
+          candidate_id:h.candidate_id,retrieval_rank:i+1,retrieval_score:h.score,
+          candidate: profiles.find(c=>c.id===h.candidate_id)!,
+        }));
         const search_ms = Math.round(performance.now() - searchStart);
 
-        // Stage 3: Jev fan-out
-        const jevStart = performance.now();
-        let jevResults: (JevCandidateResult & { candidate_id: string })[] = [];
-        let heuristic = false;
-        let jev_ms = 0;
-        try {
-          if (!supabase) throw new Error('Supabase is not configured.');
-          const res = await invokeFunction<JevResponse>('jev-rerank', {
-            query_spec: spec,
-            candidate_ids: hits.map((h) => h.candidate_id),
-          });
-          jevResults = res.results;
-          if (res.errors?.length) pushToast(`${res.errors.length} candidate(s) failed to rerank; others succeeded.`, 'info');
-        } catch (e) {
-          if (e instanceof DailyLimitError) {
-            pushToast('Daily demo limit reached — showing heuristic scores instead (not Jev).', 'info');
-          } else {
-            pushToast(`Jev unreachable: ${e instanceof Error ? e.message : 'error'}. Showing heuristic scores instead — not Jev.`, 'error');
-          }
-          heuristic = true;
-        }
-        jev_ms = heuristic ? 0 : Math.round(performance.now() - jevStart);
-
-        // Stage 4: rank in code
-        const inputs = hits.map((h) => {
-          const jev = jevResults.find((j) => j.candidate_id === h.candidate_id);
-          return {
-            hit: h,
-            answers: (jev?.answers ?? {}) as Record<string, JevAnswer>,
-            model: jev?.model ?? 'heuristic',
-            usage: jev?.usage ?? { input_tokens: 0 },
-            latency_ms: jev?.latency_ms ?? 0,
-            cost_usd: jev?.cost_usd ?? 0,
-            heuristic,
-          };
-        });
-
-        let ranked: RankedCandidate[];
-        if (heuristic) {
-          ranked = heuristicRank(hits, spec, weights, settings);
-        } else {
-          ranked = rankCandidates(inputs, spec, weights, settings);
-        }
-
+        const heuristic = true;
+        const jev_ms = 0;
+        const jevResults: (JevCandidateResult & {candidate_id:string})[] = [];
+        const ranked = heuristicRank(hits,spec,weights,settings);
         const cost = ranked.reduce((s, r) => s + r.cost_usd, 0);
         metaRef.current = { searchId: null, timings: { parse_ms, search_ms, jev_ms }, cost, calls: jevResults.length, heuristic, hits, retriever_used, fallback: fallback_reason };
         rankedRef.current = ranked;
@@ -365,7 +285,11 @@ export function useRecruiterSearch(
           return null;
         }
       }
-      return null;
+      return {
+        why: 'Heuristic profile match at '+row.composite+' points using the selected weights.',
+        strengths: spec.must_have.filter(skill=>!row.flags.gate_skills.includes(skill)),
+        gaps: row.flags.gate_skills,
+      };
     },
     [llmMode, pushToast],
   );
