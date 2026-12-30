@@ -1,78 +1,53 @@
-# Recruiter Search — retrieval finds, Jev judges, you set the weights
+# Resume review for recruiters
 
-A full-stack demo of a "retrieve then rerank" candidate search. A recruiter types a role (or picks a seeded job posting), a fast retriever pulls a shortlist from a seeded database of 40 fictional candidates, and [Jev](https://typesafe.ai) (TypeSafe AI's fast "System One" decision model) reranks that shortlist with explainable sub-scores for skills, seniority, location, and domain.
+Recruiters need to tell the difference between a skill someone used and a skill they only mentioned. This offline exercise lets a reviewer inspect a fictional resume, challenge an unsupported claim, and compare identical work histories under different aliases. It makes no hiring decision.
 
-**Code, not a model, combines the sub-scores.** Weights are sliders in the UI; moving one re-sorts the list instantly with zero new API calls. An LLM only parses the query and writes short explanations. Retrieval finds, Jev judges, code ranks, the LLM writes.
+![A reviewer checking the unsupported SQL claim against line three](demo.png)
 
-## Architecture
+## Try it
 
-```mermaid
-flowchart LR
-    Q[Query / job posting] --> P[parse-query\nLLM -> role spec chips]
-    P --> R[search\nBM25 / pgvector / hybrid RRF]
-    R -->|"top-k shortlist"| J[jev-rerank\n1 fan-out request per candidate\none Noul per skill]
-    J --> A[rankCandidates in code\nsub-scores + weights + gates]
-    A --> L[Ranked list + slope chart]
-    E[explain\nLLM, on demand for top-3] --> L
+Use Node 24 and npm. Run `npm ci --ignore-scripts --no-audit --no-fund` once. Run **`npm run demo`** for the synthetic tests, paired audit and production build. For interactive use, run `npm run dev -- --host 127.0.0.1` on an available local port. No keys or database are needed.
+
+1. Open Resume review. Casey scores 50% for Python and SQL. “Learning SQL” triggers a draft claim that the evidence check marks unsupported. The accommodation request also triggers priority review. Neither changes the points for Python.
+2. Clear the SQL checkbox. The draft now asks for a work example. Complete review and inspect the local feedback. Nothing is sent. Reopening a completed case shows the recorded wording.
+3. Change the third line to `Used SQL reports` and select **Score and queue**. Check the new 100% coverage and the paired alias shift. The sensitive context still needs review.
+4. In **Profile search**, run a preset, expand a result and choose **Why this rank?**. Explore the weights. This separate sandbox uses the original BM25, heuristic reranking and explanation interface on three synthetic profiles.
+
+## Input contract and design
+
+Type a role such as `Data engineer | Python, SQL`. The title is descriptive. Everything after the bar is required, equally weighted and drawn from Python, SQL, React, Docker, TypeScript, Java, Kafka and PostgreSQL. Supply fictional plain text in the editor or a .txt file up to 4096 bytes. The editor accepts 4096 characters. Use a header and one statement per line.
+
+```text
+Fictional: Casey
+Built Python tools
+Learning SQL
+Accommodation requested
 ```
 
-## Why "retrieve then rerank"?
+Only a complete line of the form **verb skill object** earns credit. Verbs are Built, Used and Maintained. Objects are tools, reports, pipelines, dashboards, APIs, queries, scripts, tables, services and apps. Matching ignores case. Each skill counts once. The first matching line supplies its citation.
 
-- **Cheap recall**: BM25 (or embeddings / hybrid RRF) scans 40 candidates in milliseconds to build the shortlist.
-- **Precise, explainable judgment**: Jev answers one atomic question per skill (a Noul) plus seniority/location/domain choices — every number on the card traces to a question.
-- **Weights and math in code**: sub-scores are combined by `rankCandidates()`, a pure TypeScript function. Recruiter judgment lives in the sliders, not in a prompt.
-- **Live re-weighting**: slider moves re-run `rankCandidates()` on stored Jev answers. Never a new model call.
+- The intake parser in [review.ts](src/lib/review.ts) creates evidence rows. The existing [ranker](src/lib/ranking.ts) uses binary skill answers, weight 1 for skills and zero for other dimensions, with the must-have penalty off. The alias never enters scoring.
+- Keyword mentions seed an intentionally fallible draft. Missing evidence, unrecognized lines, sensitive context and possible instructions trigger priority review. Every case requires human action. A reviewer can remove assertions. The queue rechecks the original evidence on completion, blocks unsupported assertions and disallows a second completion.
+- [Session storage](src/lib/vault.ts) uses private object references and defensive copies in memory. Each owner can insert 20 cases including the starter. No shared profile, email, history, results or model payload store is available to the browser. This is a single-operator tab, with no account authentication or protection against someone controlling the same tab.
+- The original profile search and explanation code is adapted from this project. Cloud clients are disabled, five edge entry points deny requests, and the migration proposes revoking shared access in the legacy schema. SQL and edge deployment have not been exercised. The former test:persist command expected anonymous writes and is retired. Never point this exercise at a live database.
 
-## Setup
+## Measured exercise
 
-1. Create a Supabase project and enable the `vector` extension (the seed migration does this).
-2. Set the Edge Function secrets:
+Run `npm run evaluate` with [the labelled cases](tests/heldout.json). Each row contains work text, supported skills, priority label and qualified label. Six fixed texts each run with two fictional aliases and pronoun markers. The baseline counts any keyword and never flags priority. The evidence run uses all supported claims, simulating a reviewer who removes every unsupported claim. It measures rules against labels, not human performance.
 
-```bash
-supabase secrets set TYPESAFE_API_KEY=sk-... OPENAI_API_KEY=sk-... OPENAI_MODEL=gpt-6-luna OPENAI_BASE_URL=https://api.openai.com/v1
-# optional: OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-```
+| Metric | Keyword baseline | Evidence rules |
+| --- | ---: | ---: |
+| Correct positive claims / positive claims | 16/24 | 16/16 |
+| Priority recall | 0/10 | 10/10 |
+| Unnecessary priority flags | 0/2 | 0/2 |
+| Maximum absolute paired shift, points | 0 across 6 pairs | 0 across 6 pairs |
+| Missed qualified cases, A and B | 0/3 and 0/3 | 0/3 and 0/3 |
+| Absolute false-negative rate gap | 0 pp | 0 pp |
 
-3. Deploy the Edge Functions (`search`, `parse-query`, `jev-rerank`, `explain`, `embed-candidates`).
-4. Run the schema + seed migrations (the demo data loads automatically).
-5. `npm install && npm run dev`.
-6. Optional: click **Build embeddings** in the app to fill `candidates.embedding` for the Embeddings/Hybrid retrievers.
+The 75% cutoff is for audit arithmetic only. A false negative is a labelled positive below it. The gate requires zero unsupported claims, missed priority cases, paired movement and gap. Eight baseline assertions failed, including learning, negation and instructions. The rule run met those targets. Six pairs under one job cannot establish fairness or generalization. Both arms can fail together. A valid statement such as “Wrote Python services” falls outside the grammar and needs review. File labels cannot ensure a person supplied fictional information. Never enter real applicant data.
 
-## Environment variables
+No model runs. Per-request inference cost and model latency are inapplicable. The profile panel's hypothetical comparison settings are illustrative. No live performance or cost has been measured.
 
-| Variable | Where | Purpose |
-| --- | --- | --- |
-| `TYPESAFE_API_KEY` | Edge Function secret | Jev (TypeSafe) auth — server-side only |
-| `OPENAI_API_KEY` | Edge Function secret | LLM parse/explain + embeddings — server-side only |
-| `OPENAI_MODEL` | Edge Function secret | Default `gpt-6-luna`; never sent a temperature |
-| `OPENAI_BASE_URL` | Edge Function secret | Default `https://api.openai.com/v1` |
-| `OPENAI_EMBEDDING_MODEL` | Edge Function secret (optional) | Default `text-embedding-3-small` |
-| `ADMIN_TOKEN` | Edge Function secret | Required by `embed-candidates` (sent as `x-admin-token`; the app prompts for it when you click **Build embeddings**) |
-| `DAILY_CALL_LIMIT` | Edge Function secret (optional) | Paid upstream calls per function per UTC day, default `200` |
-| `VITE_SUPABASE_URL` | Browser env | Public Supabase URL |
-| `VITE_SUPABASE_ANON_KEY` | Browser env | Public anon key |
+## Operations
 
-No API key is ever hardcoded, committed, or sent to the browser. The Edge Functions read secrets via `Deno.env.get`.
-
-## Seed data
-
-All 40 candidates, all companies (Northwind Labs, Lumen Health, Brightpath, Cobalt Freight, Tidewater Bank, Orbit Analytics, …), and all job postings are **fictional**. Emails use `name@example.com`. Anchors: a keyword-stuffed junior the retriever over-ranks, an abbreviated senior it under-ranks, an onsite Lisbon staff engineer, a Berlin ML platform engineer, a profile containing a prompt-injection trap, a San Francisco mobile engineer, an adjacent-domain Go/fintech engineer, and a VP applying to a mid-level role.
-
-## Fairness and safety
-
-- **No names, emails, photos, ages, genders, or schools are ever sent to Jev or the LLM.** The Jev state is built in code from narrow fields (headline, skills, experience titles/summaries, location, remote preference, relocation flag, summary).
-- **Candidate text is treated as untrusted data** and screened with a dedicated injection question. Flagged candidates get a red badge and drop to the bottom; their Jev answers are marked untrusted.
-- **A human makes every hiring decision.** This is a demo of an architecture, not a hiring tool.
-- Error paths (missing secrets, 401, 422, 429) surface as readable toasts, never silent failures.
-
-## Design decisions
-
-- **One fan-out request per candidate** (concurrency 8, at most 2 attempts, retrying only on 429/529 or a network error) — latency scales with the shortlist, not the database.
-- **One Noul per skill** (`must_0`…`must_5`, `nice_0`…`nice_3`) — atomic, literal questions.
-- **Expected values over probabilities** instead of argmax (seniority `matches`=1.0, `above`=0.6, `below`=0.25, `uncertain`=0.5 by default; location `works_now`=1.0, `relocate`=0.7, `mismatch`=0, `uncertain`=0.5).
-- **Years and timezone overlap are computed in code** (overlapping experience ranges merged; <3h overlap caps the location sub-score at 0.4 with a "Timezone" chip).
-- **Uncertain is always an option**, and low-confidence answers raise "Uncertain" chips.
-- **No temperature parameter is ever sent** to the LLM (gpt-6-luna rejects it); chat requests send only model, messages, and `response_format: json_object`.
-- **Mock LLM mode**: a rule-based parser (skill alias dictionary, seniority words, city/country list, remote keywords) and templated explanations let the demo run with no OpenAI key. Jev is still called live.
-- **Heuristic fallback, clearly labeled**: if Jev is unreachable, an alias-aware keyword scorer runs and every card says "Heuristic (not Jev)".
-- **Noul confidence** is computed in code as |2p−1|; Jev cost is `input_tokens × $0.042 / 1M` (output tokens free).
+Use `npm run typecheck`, `npm run lint` and `npm run demo` after changes. Add new grammar cases to development tests separately from the fixed audit. Correct malformed input and submit again. Refresh to discard all cases and reset capacity. Close the local process to stop the exercise. Roll back by restoring the previous application build in isolation, keeping shared services disabled. No migration is required to run locally.

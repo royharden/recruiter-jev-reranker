@@ -6,10 +6,10 @@ export function PipelineStrip({ timings, k, jevCalls, running }: {
 }) {
   const stages = [
     { icon: <Search className="w-3.5 h-3.5" />, label: 'Query', value: 'free text' },
-    { icon: <Braces className="w-3.5 h-3.5" />, label: 'LLM parse', value: timings.parse_ms ? `${timings.parse_ms}ms` : '—' },
+    { icon: <Braces className="w-3.5 h-3.5" />, label: 'Rule parser', value: timings.parse_ms ? `${timings.parse_ms}ms` : '—' },
     { icon: <Layers className="w-3.5 h-3.5" />, label: 'Retriever top-k', value: timings.search_ms ? `${timings.search_ms}ms · k=${k}` : `k=${k}` },
-    { icon: <Zap className="w-3.5 h-3.5" />, label: 'Jev fan-out', value: jevCalls ? `${jevCalls} reqs · ${timings.jev_ms}ms` : '1 req / candidate' },
-    { icon: <Calculator className="w-3.5 h-3.5" />, label: 'rankCandidates()', value: 'in code' },
+    { icon: <Zap className="w-3.5 h-3.5" />, label: 'Jev fan-out', value: jevCalls ? `${jevCalls} reqs · ${timings.jev_ms}ms` : 'Disabled' },
+    { icon: <Calculator className="w-3.5 h-3.5" />, label: 'Heuristic', value: 'in code' },
     { icon: <ListOrdered className="w-3.5 h-3.5" />, label: 'Ranked list', value: jevCalls ? `${jevCalls} rows` : '—' },
   ];
 

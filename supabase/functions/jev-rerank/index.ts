@@ -229,7 +229,10 @@ async function pool<T, R>(
   return { settled, stop };
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(() => new Response("Offline only", { status: 403 }));
+
+// Retained for review only. No live handler is registered.
+const disabledHandler = (async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
   const supabase = serviceClient();
   if (!supabase) return err("server_not_configured", 503);
@@ -288,3 +291,4 @@ Deno.serve(async (req: Request) => {
     return err("internal_error");
   }
 });
+void disabledHandler;

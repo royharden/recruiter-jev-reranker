@@ -27,7 +27,7 @@ export function CandidateDrawer({ item, onClose }: { item: RankedCandidate | nul
         <div className="px-5 py-4 space-y-5 text-sm">
           <p className="flex items-start gap-1.5 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-            Jev never saw the name or email — only headline, skills, experience, location, and summary.
+            Fictional profile. No information leaves this tab.
           </p>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
